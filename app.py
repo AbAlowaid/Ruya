@@ -6,6 +6,9 @@ import numpy as np
 import os
 from datetime import datetime, timedelta
 import warnings
+import base64
+import plotly.io as pio
+
 warnings.filterwarnings('ignore')
 
 # Import forecasting libraries
@@ -31,6 +34,22 @@ try:
 except ImportError:
     LSTM_AVAILABLE = False
 
+# === BRAND COLORS ===
+RUYA_FONT = "#3C2F2F"  # Deep Espresso
+
+def ruya_plot(fig):
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",   
+        plot_bgcolor="rgba(0,0,0,0)",    
+        font=dict(color=RUYA_FONT),
+        legend=dict(
+            bgcolor="rgba(0,0,0,0)",     
+            bordercolor="rgba(0,0,0,0)"  # remove border
+        )
+    )
+    st.plotly_chart(fig, use_container_width=True, theme=None)
+
+
 # Set page configuration
 st.set_page_config(
     page_title="Ruya - Coffee Sales Dashboard", 
@@ -38,6 +57,248 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded"
 )
+
+# --- Global Styling ---
+st.markdown("""
+<style>
+/* =========================
+   TOP HEADER
+   ========================= */
+header[data-testid="stHeader"] {
+    background: #3C2F2F !important;   /* Deep Espresso */
+    color: #F7EFE5 !important;        /* Café Cream text */
+}
+header[data-testid="stHeader"] * {
+    color: #F7EFE5 !important;
+}
+
+/* Force light color scheme */
+:root {
+    color-scheme: light;
+}
+
+/* Main background: cream → soft gray + mocha */
+[data-testid="stAppViewContainer"] {
+    background: linear-gradient(135deg, #F7EFE5 0%, #F5F5F5 40%, #C6A98A 100%);
+}
+
+/* =========================
+   SIDEBAR
+   ========================= */
+[data-testid="stSidebar"] {
+    background-color: #6F4E37;  /* Coffee Brown */
+    color: #F7EFE5;
+}
+[data-testid="stSidebar"] * {
+    color: #F7EFE5 !important;
+}
+
+/* =========================
+   BRAND HEADER + LOGO
+   ========================= */
+.ruya-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 1.2rem 0 0.3rem 0;
+}
+
+.ruya-logo {
+    width: 140px;
+    height: auto;
+    border-radius: 18px;
+    box-shadow: 0 10px 30px rgba(111, 78, 55, 0.35); /* Coffee Brown shadow */
+    margin-bottom: 0.9rem;
+}
+
+.ruya-title {
+    font-size: 2.2rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #3C2F2F;   /* Deep Espresso */
+    margin-top: 0.4rem;
+    margin-bottom: 0.2rem;
+}
+
+/* Subtitle + typing effect */
+.ruya-subtitle {
+    font-size: 1.05rem;
+    color: #6E6E6E;   /* Light gray text */
+    margin-bottom: 0.2rem;
+    font-weight: 500;
+}
+
+.typing {
+    font-family: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    border-right: 2px solid #3C2F2F;  /* Deep Espresso cursor */
+    white-space: nowrap;
+    overflow: hidden;
+    display: inline-block;
+    width: 0;
+    animation: typing 5s steps(40, end) forwards, blink 0.8s step-end infinite;
+}
+
+@keyframes typing {
+    from { width: 0; }
+    to   { width: 38ch; }
+}
+
+@keyframes blink {
+    50% { border-color: transparent; }
+}
+
+/* =========================
+   KPI CARDS (st.metric)
+   ========================= */
+/* Animation keyframes */
+@keyframes kpiFadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.kpi-animate {
+    animation: kpiFadeInUp 0.6s ease-out forwards;
+}
+
+div[data-testid="metric-container"],
+div[data-testid="stMetric"] {
+    /* --- YOUR ORIGINAL DESIGN (unchanged) --- */
+    background-color: linear-gradient(135deg, #F7EFE5 0%, #F5F5F5 40%, #C6A98A 100%);
+    border-radius: 18px;
+    padding: 0.85rem 1.2rem;
+    box-shadow: 0 8px 20px rgba(111, 78, 55, 0.18);
+    border: 1px solid rgba(0, 0, 0, 0.05);
+
+    /* --- Animation layer (new) --- */
+    opacity: 0;
+    animation: kpiFadeInUp 0.55s ease-out forwards;
+}
+
+/* Text inside KPI cards — unchanged */
+div[data-testid="metric-container"] *,
+div[data-testid="stMetric"] * {
+    color: #3C2F2F !important;
+}
+
+div[data-testid="stMetricLabel"],
+div[data-testid="metric-container"] > label {
+    color: #6E6E6E !important;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+div[data-testid="stMetricValue"] {
+    color: #3C2F2F !important;
+    font-weight: 700;
+    font-size: 1.3rem;
+}
+
+
+/* =========================
+   PRIMARY BUTTONS
+   (Generate Forecast, Download, etc.)
+   ========================= */
+div[data-testid="stButton"] > button,
+div[data-testid="stDownloadButton"] > button,
+div[data-testid="baseButton-primary"] button,
+button[kind="primary"] {
+    background-color: #6F4E37 !important;  /* Coffee Brown primary */
+    color: #FFFFFF !important;             /* Pure White text */
+    border-radius: 999px !important;
+    border: none !important;
+    box-shadow: 0 4px 10px rgba(111, 78, 55, 0.30);
+}
+
+div[data-testid="stButton"] > button:hover,
+div[data-testid="stDownloadButton"] > button:hover,
+div[data-testid="baseButton-primary"] button:hover,
+button[kind="primary"]:hover {
+    background-color: #3C2F2F !important;  /* Deep Espresso hover */
+}
+
+/* =========================
+   ALERTS (st.success, st.warning, etc.)
+   ========================= */
+div[data-testid="stAlert"] {
+    background-color: #F5F5F5 !important;          /* Background gray */
+    border-left: 4px solid #6F4E37 !important;     /* Coffee Brown */
+}
+div[data-testid="stAlert"] * {
+    color: #3C2F2F !important;                     /* Deep Espresso text */
+}
+</style>
+""", unsafe_allow_html=True)
+
+st.markdown("""
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    const cards = document.querySelectorAll(
+        'div[data-testid="metric-container"], div[data-testid="stMetric"]'
+    );
+
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.classList.add("kpi-animate");
+            }
+        });
+    }, { threshold: 0.3 });
+
+    cards.forEach(card => {
+        observer.observe(card);
+    });
+});
+</script>
+""", unsafe_allow_html=True)
+
+
+
+import plotly.io as pio
+
+ruya_template = {
+    "layout": {
+        "paper_bgcolor": "#fff7ec",
+        "plot_bgcolor": "#fff7ec",
+        "font": {"color": "#3e2723", "family": "sans-serif"},
+        "title": {"font": {"color": "#3e2723"}},
+        "xaxis": {
+            "gridcolor": "#e0c9b5",
+            "zerolinecolor": "#d7b899",
+            "linecolor": "#3e2723",
+            "tickfont": {"color": "#3e2723"},
+        },
+        "yaxis": {
+            "gridcolor": "#e0c9b5",
+            "zerolinecolor": "#d7b899",
+            "linecolor": "#3e2723",
+            "tickfont": {"color": "#3e2723"},
+        },
+        "legend": {
+            "bgcolor": "#fff7ec",
+            "bordercolor": "#d7b899",
+            "font": {"color": "#3e2723"},
+        },
+        "colorway": [
+            "#6d4c41",  # Brown
+            "#8d6e63",
+            "#a1887f",
+            "#bcaaa4",
+            "#d7ccc8",
+            "#3e2723",
+        ]
+    }
+}
+
+pio.templates["ruya"] = ruya_template
+pio.templates.default = "ruya"
 
 # --- Data Loading Function ---
 @st.cache_data
@@ -72,6 +333,7 @@ def load_data(file_path):
     except Exception as e:
         st.error(f"Error loading data: {e}")
         return None
+
 
 # --- Load Data ---
 file_path = "Coffe_sales.csv"
@@ -152,15 +414,34 @@ if selected_seasons and 'Season' in df.columns:
 
 filtered_df = df[mask].copy()
 
+if "chart_index" not in st.session_state:
+    st.session_state.chart_index = 0
+
 # =====================================================
 # PAGE: OVERVIEW
 # =====================================================
 if page == "Overview":
-    st.title("Ruya - Coffee Sales Dashboard")
-    st.caption("A Smart Sales Analysis and Forecasting System for Coffee Shops")
-    
+    # Brand Hero Header with logo
+    with st.container():
+        col_left, col_center, col_right = st.columns([1, 2, 1])
+        with open('./assets/ruya_logo.jpeg', "rb") as f:
+            logo_b64 = base64.b64encode(f.read()).decode()
+
+        st.markdown(
+            f"""
+            <div class="ruya-header">
+                <img src="data:image/png;base64,{logo_b64}" class="ruya-logo" />
+                <div class="ruya-title">Ruya Analytics Dashboard</div>
+                <div class="ruya-subtitle typing">
+                    Smart Sales Insights for Coffee Shops
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
     st.divider()
-    
+
     # KPI Cards Row 1
     col1, col2, col3, col4 = st.columns(4)
     
@@ -198,50 +479,101 @@ if page == "Overview":
     st.divider()
     
     # Quick Charts Row
-    col_chart1, col_chart2 = st.columns(2)
-    
-    with col_chart1:
-        st.subheader("Revenue Trend")
-        if 'Date' in filtered_df.columns and len(filtered_df) > 0:
-            daily_sales = filtered_df.groupby('Date')['money'].sum().reset_index()
-            fig = px.area(daily_sales, x='Date', y='money', 
-                         title='Daily Revenue Over Time',
-                         labels={'money': 'Revenue ($)', 'Date': 'Date'})
-            fig.update_layout(hovermode='x unified')
-            st.plotly_chart(fig, use_container_width=True)
-    
-    with col_chart2:
-        st.subheader("Top Products")
-        if 'coffee_name' in filtered_df.columns and len(filtered_df) > 0:
-            prod_revenue = filtered_df.groupby('coffee_name')['money'].sum().reset_index()
-            prod_revenue = prod_revenue.sort_values('money', ascending=True).tail(5)
-            fig = px.bar(prod_revenue, x='money', y='coffee_name', orientation='h',
-                        title='Top 5 Products by Revenue',
-                        labels={'money': 'Revenue ($)', 'coffee_name': 'Product'},
-                        color='coffee_name')
-            fig.update_layout(showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
-    
-    # Second Row of Charts
-    col_chart3, col_chart4 = st.columns(2)
-    
-    with col_chart3:
-        st.subheader("Sales by Season")
-        if 'Season' in filtered_df.columns and len(filtered_df) > 0:
-            season_sales = filtered_df.groupby('Season')['money'].sum().reset_index()
-            fig = px.pie(season_sales, values='money', names='Season',
-                        title='Revenue Distribution by Season')
-            fig.update_traces(textposition='inside', textinfo='percent+label')
-            st.plotly_chart(fig, use_container_width=True)
-    
-    with col_chart4:
-        st.subheader("Sales by Time of Day")
-        if 'Time_of_Day' in filtered_df.columns and len(filtered_df) > 0:
-            tod_sales = filtered_df.groupby('Time_of_Day')['money'].sum().reset_index()
-            fig = px.pie(tod_sales, values='money', names='Time_of_Day',
-                        title='Revenue Distribution by Time of Day')
-            fig.update_traces(textposition='inside', textinfo='percent+label')
-            st.plotly_chart(fig, use_container_width=True)
+
+    charts = []  # will hold dicts: {"title": ..., "fig": ...}
+
+    # 1) Revenue Trends
+    if 'Date' in filtered_df.columns and len(filtered_df) > 0:
+        daily_sales = filtered_df.groupby('Date')['money'].sum().reset_index()
+        fig1 = px.area(
+            daily_sales,
+            x='Date',
+            y='money',
+            title='Daily Revenue Over Time',
+            labels={'money': 'Revenue ($)', 'Date': 'Date'}
+        )
+        fig1.update_layout(hovermode='x unified')
+        charts.append({"title": "Revenue Trends", "fig": fig1})
+
+    # 2) Top Products
+    if 'coffee_name' in filtered_df.columns and len(filtered_df) > 0:
+        prod_revenue = (
+            filtered_df.groupby('coffee_name')['money']
+            .sum()
+            .reset_index()
+            .sort_values('money', ascending=True)
+            .tail(5)
+        )
+        fig2 = px.bar(
+            prod_revenue,
+            x='money',
+            y='coffee_name',
+            orientation='h',
+            title='Top 5 Products by Revenue',
+            labels={'money': 'Revenue ($)', 'coffee_name': 'Product'},
+            color='coffee_name'
+        )
+        fig2.update_layout(showlegend=False)
+        charts.append({"title": "Top Products", "fig": fig2})
+
+    # 3) Sales by Season
+    if 'Season' in filtered_df.columns and len(filtered_df) > 0:
+        season_sales = filtered_df.groupby('Season')['money'].sum().reset_index()
+        fig3 = px.pie(
+            season_sales,
+            values='money',
+            names='Season',
+            title='Revenue Distribution by Season'
+        )
+        fig3.update_traces(textposition='inside', textinfo='percent+label')
+        charts.append({"title": "Sales by Season", "fig": fig3})
+
+    # 4) Sales by Time of Day
+    if 'Time_of_Day' in filtered_df.columns and len(filtered_df) > 0:
+        tod_sales = filtered_df.groupby('Time_of_Day')['money'].sum().reset_index()
+        fig4 = px.pie(
+            tod_sales,
+            values='money',
+            names='Time_of_Day',
+            title='Revenue Distribution by Time of Day'
+        )
+        fig4.update_traces(textposition='inside', textinfo='percent+label')
+        charts.append({"title": "Sales by Time of Day", "fig": fig4})
+
+    # If no charts available
+    if not charts:
+        st.info("No charts available for the current filters.")
+
+    else:
+        # --- Layout: LEFT ARROW | CHART | RIGHT ARROW ---
+        col_left, col_chart, col_right = st.columns([1, 8, 1])
+
+        # Capture button clicks FIRST
+        with col_left:
+            st.markdown("<div style='height: 180px;'></div>", unsafe_allow_html=True)
+            prev_clicked = st.button("◀", key="prev_chart")
+
+        with col_right:
+            st.markdown("<div style='height: 180px;'></div>", unsafe_allow_html=True)
+            next_clicked = st.button("▶", key="next_chart")
+
+        # Update index BEFORE selecting chart
+        if prev_clicked:
+            st.session_state.chart_index = (st.session_state.chart_index - 1) % len(charts)
+
+        if next_clicked:
+            st.session_state.chart_index = (st.session_state.chart_index + 1) % len(charts)
+
+        # Safety
+        st.session_state.chart_index %= len(charts)
+
+        # --- Display Current Chart ---
+        current = charts[st.session_state.chart_index]
+
+        with col_chart:
+            st.subheader(current["title"])
+            ruya_plot(current["fig"])
+
 
 # =====================================================
 # PAGE: SALES ANALYSIS
@@ -270,7 +602,7 @@ elif page == "Sales Analysis":
         fig.update_layout(title='Daily Revenue with 7-Day Moving Average',
                          xaxis_title='Date', yaxis_title='Revenue ($)',
                          hovermode='x unified')
-        st.plotly_chart(fig, use_container_width=True)
+        ruya_plot(fig)
     
     # Transaction Count Trend
     st.subheader("Daily Transactions")
@@ -279,7 +611,7 @@ elif page == "Sales Analysis":
         fig = px.bar(daily_count, x='Date', y='transactions',
                     title='Number of Transactions Per Day',
                     labels={'transactions': 'Transactions', 'Date': 'Date'})
-        st.plotly_chart(fig, use_container_width=True)
+        ruya_plot(fig)
     
     # Monthly Comparison
     col1, col2 = st.columns(2)
@@ -293,7 +625,7 @@ elif page == "Sales Analysis":
                         labels={'money': 'Revenue ($)', 'Month_name': 'Month'},
                         color='Month_name')
             fig.update_layout(showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
     
     with col2:
         st.subheader("Seasonal Revenue")
@@ -304,7 +636,7 @@ elif page == "Sales Analysis":
                         labels={'money': 'Revenue ($)', 'Season': 'Season'},
                         color='Season')
             fig.update_layout(showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
     
     # Weekend vs Weekday Analysis
     st.subheader("Weekend vs Weekday Performance")
@@ -324,21 +656,21 @@ elif page == "Sales Analysis":
         with col1:
             fig = px.pie(summary, values='Total Revenue', names='Day_Type',
                         title='Revenue Split')
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
         
         with col2:
             fig = px.bar(summary, x='Day_Type', y='Transactions',
                         title='Transaction Count',
                         color='Day_Type')
             fig.update_layout(showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
         
         with col3:
             fig = px.bar(summary, x='Day_Type', y='Avg Ticket',
                         title='Average Ticket Size',
                         color='Day_Type')
             fig.update_layout(showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
 
 # =====================================================
 # PAGE: PRODUCT INSIGHTS
@@ -374,7 +706,7 @@ elif page == "Product Insights":
                         title='Total Revenue by Coffee Type',
                         color='Product')
             fig.update_layout(xaxis_tickangle=-45, showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
         
         with col2:
             st.subheader("Transactions by Product")
@@ -382,7 +714,7 @@ elif page == "Product Insights":
                         title='Transaction Count by Coffee Type',
                         color='Product')
             fig.update_layout(xaxis_tickangle=-45, showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
         
         # Product Mix Pie Chart
         st.subheader("Product Mix")
@@ -393,14 +725,14 @@ elif page == "Product Insights":
                         title='Revenue Distribution by Product',
                         hole=0.4)
             fig.update_traces(textposition='inside', textinfo='percent+label')
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
         
         with col2:
             fig = px.pie(product_stats, values='Transactions', names='Product',
                         title='Transaction Distribution by Product',
                         hole=0.4)
             fig.update_traces(textposition='inside', textinfo='percent+label')
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
         
         # Product by Time of Day
         if 'Time_of_Day' in filtered_df.columns:
@@ -411,7 +743,7 @@ elif page == "Product Insights":
                         barmode='group',
                         labels={'money': 'Revenue ($)', 'coffee_name': 'Product'})
             fig.update_layout(xaxis_tickangle=-45)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
 
 # =====================================================
 # PAGE: TIME PATTERNS
@@ -439,7 +771,7 @@ elif page == "Time Patterns":
                         color='Revenue',
                         color_continuous_scale='Blues')
             fig.update_layout(coloraxis_showscale=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
         
         with col2:
             fig = px.bar(hourly, x='Hour', y='Transactions',
@@ -448,7 +780,7 @@ elif page == "Time Patterns":
                         color='Transactions',
                         color_continuous_scale='Greens')
             fig.update_layout(coloraxis_showscale=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
     
     # Weekday Analysis
     st.subheader("Weekday Performance")
@@ -468,14 +800,14 @@ elif page == "Time Patterns":
                         title='Revenue by Day of Week',
                         color='Weekday')
             fig.update_layout(showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
         
         with col2:
             fig = px.bar(weekday_data, x='Weekday', y='Transactions',
                         title='Transactions by Day of Week',
                         color='Weekday')
             fig.update_layout(showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
     
     # Heatmap: Day vs Hour
     st.subheader("Peak Times Heatmap")
@@ -495,7 +827,7 @@ elif page == "Time Patterns":
                        labels=dict(x="Hour of Day", y="Weekday", color="Revenue ($)"),
                        title='Revenue Heatmap: Weekday vs Hour',
                        aspect='auto')
-        st.plotly_chart(fig, use_container_width=True)
+        ruya_plot(fig)
     
     # Time of Day Analysis
     st.subheader("Time of Day Analysis")
@@ -512,21 +844,21 @@ elif page == "Time Patterns":
                         title='Revenue by Time of Day',
                         color='Time of Day')
             fig.update_layout(showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
         
         with col2:
             fig = px.bar(tod, x='Time of Day', y='Transactions',
                         title='Transactions by Time of Day',
                         color='Time of Day')
             fig.update_layout(showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
         
         with col3:
             fig = px.bar(tod, x='Time of Day', y='Avg Ticket',
                         title='Avg Ticket by Time of Day',
                         color='Time of Day')
             fig.update_layout(showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
 
 # =====================================================
 # PAGE: FORECASTING
@@ -713,7 +1045,7 @@ elif page == "Forecasting":
                 hovermode='x unified'
             )
             
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
             
             # Forecast Summary Metrics
             st.subheader("Forecast Summary")
@@ -760,21 +1092,21 @@ elif page == "Forecasting":
                         title='MAE (Lower = Better)',
                         color='Model')
             fig.update_layout(showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
         
         with col2:
             fig = px.bar(model_results, x='Model', y='RMSE',
                         title='RMSE (Lower = Better)',
                         color='Model')
             fig.update_layout(showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
         
         with col3:
             fig = px.bar(model_results, x='Model', y='MAPE (%)',
                         title='MAPE % (Lower = Better)',
                         color='Model')
             fig.update_layout(showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            ruya_plot(fig)
         
         st.dataframe(model_results, use_container_width=True)
         
